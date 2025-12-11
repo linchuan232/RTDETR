@@ -1,0 +1,61 @@
+task: detection
+
+evaluator:
+  type: CocoEvaluator
+  iou_types: ['bbox']  # 简化，移除逗号后的空
+
+num_classes: 80
+remap_mscoco_category: True
+
+# ========== TRAIN DATALOADER ==========
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ../dataset/subset_10pct/train/images/  # <-- 修改为子集图像路径
+    ann_file: ../dataset/subset_10pct/train/annotations/instances_train2017_subset.json  # <-- 修改为子集ann
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: RandomPhotometricDistort, p: 0.5}
+        - {type: RandomZoomOut, fill: 0}
+        - {type: RandomIoUCrop, p: 0.8}
+        - {type: SanitizeBoundingBoxes, min_size: 1}
+        - {type: RandomHorizontalFlip}
+        - {type: Resize, size: [640, 640]}
+        - {type: SanitizeBoundingBoxes, min_size: 1}
+        - {type: ConvertPILImage, dtype: 'float32', scale: True}
+        - {type: ConvertBoxes, fmt: 'cxcywh', normalize: True}
+      policy:
+        name: stop_epoch
+        epoch: 71
+        ops: ['RandomPhotometricDistort', 'RandomZoomOut', 'RandomIoUCrop']
+  collate_fn:
+    type: BatchImageCollateFuncion
+    scales: [480, 512, 544, 576, 608, 640, 640, 640, 672, 704, 736, 768, 800]
+    stop_epoch: 71
+  shuffle: True
+  total_batch_size: 8  # <-- 减小到8（原16），子集小，防止OOM/加速
+  num_workers: 2  # <-- 减小到2，加载快
+  drop_last: True
+
+# ========== VAL DATALOADER ==========
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ./dataset/coco/val2017/  # <-- 修改为子集图像路径（或原val2017若ratio=1）
+    ann_file: ./dataset/coco/annotations/instances_val2017.json # <-- 修改为子集ann
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: Resize, size: [640, 640]}
+        - {type: ConvertPILImage, dtype: 'float32', scale: True}
+  shuffle: False
+  total_batch_size: 16  # <-- 减小到16（原32）
+  num_workers: 2
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFuncion
